@@ -39,6 +39,26 @@ for one alert (`cmd/agent`, used by the scenario runner to compare methods on th
 | Host-side watcher | `internal/watch/watch.go`, `labctl watch` | The automatic path with the agent on the host: polls the receiver for new firing lab alerts, one investigation at a time, 30 min duplicate filter. |
 | Lab | `internal/lab`, `internal/evidence`, `internal/scenario`, `cmd/labctl` | Cluster access (isolated kubeconfig on a workstation, service account inside a pod), the fixed evidence sequence, scenario runner, three-part judge, local chat stand-in. |
 
+## What this repository adds and what it reuses
+
+The project does not build a language model, a monitoring stack or a cluster. It writes the layer that
+connects them and the tools to evaluate that layer.
+
+| Part | Written here | Reused | Go lines |
+|---|---|---|---|
+| Receiver, queue, investigation runner | webhook receiver, duplicate filter, budget and storm summary, in-cluster process (`internal/receiver`, `internal/watch`, `internal/alertmsg`, `internal/investigate`, `cmd/diag-agent`, `cmd/agent`) | Alertmanager webhook v4 format, Go standard library | 1017 |
+| Orchestrator | loop, limits, forced final answer, answer and number checks, system prompt (`internal/agent/{agent,diagnosis,grounding,prompt}.go`) | – | 577 |
+| MCP client and server | 10 read-only tools, argument validation, 8 KB cap, allow-list (`internal/tools`, `internal/mcpserver`, `cmd/mcp-server`, `internal/agent/mcpclient.go`) | MCP protocol and the official Go SDK, client-go, Prometheus and Loki HTTP APIs | 578 |
+| Model clients | three interchangeable clients behind one `Model` interface (`internal/agent/{gemini,openai,apfel}.go`) | the model itself (Gemini API, on-device Apple model) | 961 |
+| Report and trace | chat message, `report.md`, `trace.jsonl` formats (`internal/notify`) | chat webhook message format | 76 |
+| Deployment | image, service account and RBAC, NetworkPolicy (`env/manifests/diag-agent.yaml`) | Kubernetes RBAC and NetworkPolicy | – |
+| Baselines | fixed sequence A1-A11, rules R1-R7, pipeline (`internal/evidence`, `internal/rules`, `internal/agent/pipeline.go`) | – | 1203 |
+| Lab and evaluation | environment config and checks, 7 scenarios, runner, three-part judge (`internal/{lab,envcheck,scenario,summary}`, `cmd/labctl`, `cmd/mcp-probe`) | kind, kube-prometheus-stack, Loki, Alloy, podinfo demo app | 2437 |
+
+The orchestrator depends on two interfaces only, `Model` (next step from the history) and `Tools` (call a
+tool by name), so the model client or the tool layer can be swapped without touching the loop, and the unit
+tests replace both with fakes.
+
 ## Three methods, compared on the same fault
 
 | Method | Who collects the data | Who concludes | Model calls |
